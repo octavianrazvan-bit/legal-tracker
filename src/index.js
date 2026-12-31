@@ -26,8 +26,8 @@ async function nationalSearch(params) {
  if(!r.ok) throw new Error('Serviciul portal.just.ro a răspuns cu HTTP '+r.status+'.');
  const fault=xml.match(/<faultstring>([\\s\\S]*?)<\\/faultstring>/i); if(fault) throw new Error(fault[1].replace(/<[^>]+>/g,''));
  const dec=s=>(s||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').trim();
- const blocks=[...xml.matchAll(/<(?:\\w+:)?Dosar(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:\\w+:)?Dosar>/gi)].map(x=>x[1]);
- const get=(s,n)=>{const m=s.match(new RegExp('<(?:\\\\w+:)?'+n+'(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:\\\\w+:)?'+n+'>','i'));return dec(m?.[1]||'')};
+ const blocks=[...xml.matchAll(/<Dosar(?:\\s[^>]*)?>([\\s\\S]*?)<\\/Dosar>/gi)].map(x=>x[1]);
+ const get=(s,n)=>{const m=s.match(new RegExp('<'+n+'(?:\\s[^>]*)?>([\\s\\S]*?)<\\/'+n+'>','i'));return dec(m?.[1]||'')};
  const results=blocks.map(x=>({number:get(x,'numar'),oldNumber:get(x,'numarVechi'),date:get(x,'data'),court:get(x,'institutie'),department:get(x,'departament'),category:get(x,'categorieCazNume')||get(x,'categorieCaz'),stage:get(x,'stadiuProcesualNume')||get(x,'stadiuProcesual'),subject:get(x,'obiect'),details:dec(x).slice(0,1800)})).filter(x=>x.number||x.details);
  return {results,count:results.length,limit:1000,source:'portal.just.ro'};
 }
