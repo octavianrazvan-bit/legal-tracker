@@ -45,6 +45,5 @@ La fiecare push pe `main`, workflow-ul `.github/workflows/deploy.yml` aplică mi
 - `CLOUDFLARE_API_TOKEN`: token Cloudflare cu permisiuni Account / Workers Scripts:Edit și D1:Edit.
 - `CLOUDFLARE_ACCOUNT_ID`: Account ID din pagina Overview a contului Cloudflare.
 - `ADMIN_PASSWORD`: parola privată aleasă pentru autentificarea în Legal Tracker.
-- `AUTH_SECRET`: un șir aleatoriu secret, de minimum 32 de caractere.
 
 Nu publica aceste valori în cod, issues sau conversații. După adăugarea secretelor, mergi la **Actions → Deploy Legal Tracker → Run workflow** și rulează workflow-ul pe ramura `main`. Dacă toate etapele reușesc, adresa aplicației va fi afișată în logul pasului de deploy (domeniul `workers.dev`, dacă este activat pentru cont).
