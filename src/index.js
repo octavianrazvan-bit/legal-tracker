@@ -27,8 +27,8 @@ async function nationalSearch(params) {
  const faultStart=xml.indexOf('<faultstring>');
  if(faultStart>=0){const faultEnd=xml.indexOf('</faultstring>',faultStart);throw new Error(xml.slice(faultStart+13,faultEnd>faultStart?faultEnd:undefined));}
  const dec=s=>(s||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
- const blocks=[...xml.matchAll(new RegExp('<Dosar(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</Dosar>','gi'))].map(x=>x[1]);
- const get=(s,n)=>{const m=s.match(new RegExp('<'+n+'(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</'+n+'>','i'));return dec(m?.[1]||'')};
+ const blocks=[...xml.matchAll(/<Dosar(?:\s[^>]*)?>([\s\S]*?)<\/Dosar>/gi)].map(x=>x[1]);
+ const get=(s,n)=>{const m=s.match(new RegExp('<'+n+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+n+'>','i'));return dec(m?.[1]||'')};
  const results=blocks.map(x=>({number:get(x,'numar'),oldNumber:get(x,'numarVechi'),date:get(x,'data'),court:get(x,'institutie'),department:get(x,'departament'),category:get(x,'categorieCazNume')||get(x,'categorieCaz'),stage:get(x,'stadiuProcesualNume')||get(x,'stadiuProcesual'),subject:get(x,'obiect'),details:dec(x).slice(0,1800)})).filter(x=>x.number||x.details);
  return {results,count:results.length,limit:1000,source:'portal.just.ro'};
 }
