@@ -49,11 +49,11 @@ async function nationalSearch(params) {
  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),20000);
  let r,xml;
  try {
-  r=await fetch('http://portalquery.just.ro/query.asmx',{method:'POST',headers:{'content-type':'text/xml; charset=utf-8','SOAPAction':'"portalquery.just.ro/CautareDosare"','user-agent':'LegalTracker/1.0'},body:soap,signal:controller.signal});
+  r=await fetch('http://portalquery.just.ro/Query.asmx?op=CautareDosare',{method:'POST',headers:{'content-type':'text/xml; charset=utf-8','SOAPAction':'"portalquery.just.ro/CautareDosare"','accept':'text/xml','user-agent':'portjust'},body:soap,signal:controller.signal});
   xml=await r.text();
  } catch(e) { throw new Error(e.name==='AbortError'?'Portalul instanțelor nu a răspuns în 20 de secunde. Încearcă din nou.':'Nu s-a putut conecta la serviciul portal.just.ro: '+e.message); }
  finally { clearTimeout(timer); }
- if(!r.ok) throw new Error('Serviciul portal.just.ro a răspuns cu HTTP '+r.status+'.');
+ if(!r.ok) { const detail=xmlText(xml.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')).slice(0,350); throw new Error('Serviciul portal.just.ro a răspuns cu HTTP '+r.status+(detail?' – '+detail:'')+'.'); }
  const fault=tagValue(xml,'faultstring')||tagValue(xml,'Reason');
  if(fault) throw new Error('Portal.just.ro: '+fault);
  const blocks=tagBlocks(xml,'Dosar');
