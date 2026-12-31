@@ -14,6 +14,23 @@ async function validSession(request, env) {
   return (await sign(expires, env.AUTH_SECRET)) === sig;
 }
 async function requireAuth(request, env) { return await validSession(request, env); }
+
+async function nationalSearch(params) {
+ const name=(params.get('numeParte')||'').trim(), number=(params.get('numarDosar')||'').trim();
+ if(!name&&!number) throw new Error('Introdu numele unei părți sau numărul dosarului.');
+ const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+ const soap='<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><CautareDosare xmlns="portalquery.just.ro"><numarDosar>'+esc(number)+'</numarDosar><numeParte>'+esc(name)+'</numeParte><obiectDosar></obiectDosar><institutie></institutie><dataStart></dataStart><dataStop></dataStop></CautareDosare></soap:Body></soap:Envelope>';
+ const r=await fetch('https://portalquery.just.ro/query.asmx',{method:'POST',headers:{'content-type':'text/xml; charset=utf-8','SOAPAction':'"portalquery.just.ro/CautareDosare"'},body:soap});
+ if(!r.ok) throw new Error('Portalul instanțelor a răspuns cu HTTP '+r.status+'.');
+ const xml=await r.text();
+ const fault=xml.match(/<faultstring>([\s\S]*?)<\/faultstring>/i); if(fault) throw new Error(fault[1].replace(/<[^>]+>/g,''));
+ const dec=s=>(s||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+ const blocks=[...xml.matchAll(/<(?:\w+:)?Dosar(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?Dosar>/gi)].map(x=>x[1]);
+ const get=(s,n)=>{const m=s.match(new RegExp('<(?:\\w+:)?'+n+'(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:\\w+:)?'+n+'>','i'));return dec(m?.[1]||'')};
+ const results=blocks.map(x=>({number:get(x,'Numar'),date:get(x,'Data'),court:get(x,'Institutie'),department:get(x,'Departament'),category:get(x,'CategorieCaz'),stage:get(x,'StadiuProcesual'),details:dec(x).slice(0,1800)})).filter(x=>x.number||x.details);
+ return {results,count:results.length,limit:1000,source:'portal.just.ro'};
+}
+
 const fields = ['case_number','court','client','opposing_party','subject','status','next_term','next_action','portal_url','notes'];
 function clean(body) {
   const out={}; for (const f of fields) out[f]=String(body?.[f]??'').trim();
@@ -36,6 +53,7 @@ export default {
   if (path.startsWith('/api/')) {
     if (!(await requireAuth(request,env))) return json({error:'Sesiune expirată. Autentifică-te din nou.'},401);
     try {
+      if (path==='/api/search-national' && request.method==='GET') { return json(await nationalSearch(url.searchParams)); }
       if (path==='/api/cases' && request.method==='GET') {
         const q=(url.searchParams.get('q')||'').trim();
         const rows=q ? await env.DB.prepare(`SELECT * FROM cases WHERE case_number LIKE ? OR court LIKE ? OR client LIKE ? OR opposing_party LIKE ? OR subject LIKE ? ORDER BY CASE WHEN next_term='' THEN 1 ELSE 0 END,next_term`).bind(...Array(5).fill(`%${q}%`)).all() : await env.DB.prepare(`SELECT * FROM cases ORDER BY CASE WHEN next_term='' THEN 1 ELSE 0 END,next_term`).all();
