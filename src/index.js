@@ -35,9 +35,12 @@ function normalizeCaseNumber(value) {
 async function nationalSearch(params) {
  const name=(params.get('numeParte')||'').trim(), rawNumber=(params.get('numarDosar')||'').trim();
  const number=normalizeCaseNumber(rawNumber);
+ const court=(params.get('institutie')||'').trim();
+ const allowedCourts=new Set(['','TribunalulBRAILA','JudecatoriaBRAILA']);
+ if(!allowedCourts.has(court)) throw new Error('Instanța selectată nu este disponibilă în lista de căutare.');
  if(!name&&!number) throw new Error('Introdu numele unei părți sau numărul dosarului.');
  const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
- const soap='<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><soap:Body><CautareDosare xmlns="portalquery.just.ro"><numarDosar>'+esc(number)+'</numarDosar><obiectDosar></obiectDosar><numeParte>'+esc(name)+'</numeParte><institutie xsi:nil="true"/><dataStart xsi:nil="true"/><dataStop xsi:nil="true"/></CautareDosare></soap:Body></soap:Envelope>';
+ const soap='<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><soap:Body><CautareDosare xmlns="portalquery.just.ro"><numarDosar>'+esc(number)+'</numarDosar><obiectDosar></obiectDosar><numeParte>'+esc(name)+'</numeParte><institutie'+(court?'>'+court+'</institutie>':' xsi:nil="true"/')+'<dataStart xsi:nil="true"/><dataStop xsi:nil="true"/></CautareDosare></soap:Body></soap:Envelope>';
  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),20000);
  let r,xml;
  try {
@@ -55,7 +58,7 @@ async function nationalSearch(params) {
   const appeals=tagBlocks(x,'DosarCaleAtac').map(a=>({date:tagValue(a,'dataDeclarare'),type:tagValue(a,'tipCaleAtac'),party:tagValue(a,'parteDeclaratoare'),solution:tagValue(a,'solutie')})).filter(a=>Object.values(a).some(Boolean));
   return {number:tagValue(x,'numar'),oldNumber:tagValue(x,'numarVechi'),date:tagValue(x,'data'),court:tagValue(x,'institutie'),department:tagValue(x,'departament'),category:tagValue(x,'categorieCazNume')||tagValue(x,'categorieCaz'),stage:tagValue(x,'stadiuProcesualNume')||tagValue(x,'stadiuProcesual'),subject:tagValue(x,'obiect'),modified:tagValue(x,'dataModificare'),parties,hearings,appeals};
  }).filter(x=>x.number||x.court);
- return {results,count:results.length,limit:1000,source:'portal.just.ro',searchedNumber:number||null,searchedName:name||null,normalizedNumber:!!rawNumber&&rawNumber!==number};
+ return {results,count:results.length,limit:1000,source:'portal.just.ro',searchedNumber:number||null,searchedName:name||null,searchedCourt:court||null,normalizedNumber:!!rawNumber&&rawNumber!==number};
 }
 
 const fields = ['case_number','court','client','opposing_party','subject','status','next_term','next_action','portal_url','notes'];
