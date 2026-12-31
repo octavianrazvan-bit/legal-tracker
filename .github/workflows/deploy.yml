@@ -38,12 +38,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
-          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
         run: |
           test -n "$ADMIN_PASSWORD" || (echo "Missing ADMIN_PASSWORD GitHub secret" && exit 1)
-          test -n "$AUTH_SECRET" || (echo "Missing AUTH_SECRET GitHub secret" && exit 1)
           printf '%s' "$ADMIN_PASSWORD" | npx wrangler secret put ADMIN_PASSWORD
-          printf '%s' "$AUTH_SECRET" | npx wrangler secret put AUTH_SECRET
+          printf '%s' "$ADMIN_PASSWORD" | openssl dgst -sha256 -binary | base64 | tr -d '\n' | npx wrangler secret put AUTH_SECRET
 
       - name: Deploy Worker and static assets
         env:
