@@ -20,7 +20,7 @@ async function nationalSearch(params) {
  if(!name&&!number) throw new Error('Introdu numele unei părți sau numărul dosarului.');
  const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
  const soap='<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><CautareDosare xmlns="portalquery.just.ro"><numarDosar>'+esc(number)+'</numarDosar><numeParte>'+esc(name)+'</numeParte><obiectDosar></obiectDosar><institutie></institutie><dataStart></dataStart><dataStop></dataStop></CautareDosare></soap:Body></soap:Envelope>';
- const r=await fetch('https://portalquery.just.ro/query.asmx',{method:'POST',headers:{'content-type':'text/xml; charset=utf-8','SOAPAction':'"portalquery.just.ro/CautareDosare"'},body:soap});
+ const r=await fetch('http://portalquery.just.ro/query.asmx',{method:'POST',headers:{'content-type':'text/xml; charset=utf-8','SOAPAction':'"portalquery.just.ro/CautareDosare"'},body:soap});
  if(!r.ok) throw new Error('Portalul instanțelor a răspuns cu HTTP '+r.status+'.');
  const xml=await r.text();
  const fault=xml.match(/<faultstring>([\s\S]*?)<\/faultstring>/i); if(fault) throw new Error(fault[1].replace(/<[^>]+>/g,''));
