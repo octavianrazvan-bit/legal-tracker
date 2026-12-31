@@ -16,20 +16,18 @@ async function validSession(request, env) {
 async function requireAuth(request, env) { return await validSession(request, env); }
 
 function xmlText(value) {
- return (value||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\\d+);/g,(_,n)=>String.fromCodePoint(Number(n))).replace(/&#x([\\da-f]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16))).trim();
+ return (value||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n))).replace(/&#x([\da-f]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16))).trim();
 }
 function tagValue(xml,name) {
- const safe=name.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\$&');
- const re=new RegExp('<(?:[\\w.-]+:)?'+safe+'(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w.-]+:)?'+safe+'\\s*>','i');
- const m=xml.match(re); return m?xmlText(m[1].replace(/<[^>]*>/g,' ')).replace(/\\s+/g,' ').trim():'';
+ const re=new RegExp('<(?:[\\w.-]+:)?'+name+'(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w.-]+:)?'+name+'\\s*>','i');
+ const m=xml.match(re); return m?xmlText(m[1].replace(/<[^>]*>/g,' ')).replace(/\s+/g,' ').trim():'';
 }
 function tagBlocks(xml,name) {
- const safe=name.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\$&');
- const re=new RegExp('<(?:[\\w.-]+:)?'+safe+'(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w.-]+:)?'+safe+'\\s*>','gi');
+ const re=new RegExp('<(?:[\\w.-]+:)?'+name+'(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w.-]+:)?'+name+'\\s*>','gi');
  return [...xml.matchAll(re)].map(m=>m[1]);
 }
 function normalizeCaseNumber(value) {
- let s=String(value||'').trim().replace(/[\\s.]+/g,'');
+ let s=String(value||'').trim().replace(/[\s.]+/g,'');
  s=s.replace(/[pP]/g,'/');
  s=s.replace(/-+/g,'/');
  return s;
@@ -54,10 +52,10 @@ async function nationalSearch(params) {
  const results=blocks.map(x=>{
   const parties=tagBlocks(x,'DosarParte').map(p=>({name:tagValue(p,'nume'),role:tagValue(p,'calitateParte')})).filter(p=>p.name||p.role);
   const hearings=tagBlocks(x,'DosarSedinta').map(h=>({date:tagValue(h,'data'),time:tagValue(h,'ora'),panel:tagValue(h,'complet'),solution:tagValue(h,'solutieSumar')||tagValue(h,'solutie'),document:tagValue(h,'documentSedinta')})).filter(h=>h.date||h.solution);
-  const appeals=tagBlocks(x,'DosarCaleAtac').map(a=>({date:tagValue(a,'dataDeclarare'),type:tagValue(a,'tipCaleAtac'),party:tagValue(a,'parteDeclaratoare'),solution:tagValue(a,'solutie') })).filter(a=>Object.values(a).some(Boolean));
+  const appeals=tagBlocks(x,'DosarCaleAtac').map(a=>({date:tagValue(a,'dataDeclarare'),type:tagValue(a,'tipCaleAtac'),party:tagValue(a,'parteDeclaratoare'),solution:tagValue(a,'solutie')})).filter(a=>Object.values(a).some(Boolean));
   return {number:tagValue(x,'numar'),oldNumber:tagValue(x,'numarVechi'),date:tagValue(x,'data'),court:tagValue(x,'institutie'),department:tagValue(x,'departament'),category:tagValue(x,'categorieCazNume')||tagValue(x,'categorieCaz'),stage:tagValue(x,'stadiuProcesualNume')||tagValue(x,'stadiuProcesual'),subject:tagValue(x,'obiect'),modified:tagValue(x,'dataModificare'),parties,hearings,appeals};
  }).filter(x=>x.number||x.court);
- return {results,count:results.length,limit:1000,source:'portal.just.ro',searchedNumber:number||null,searchedName:name||null,normalizedNumber:rawNumber&&rawNumber!==number};
+ return {results,count:results.length,limit:1000,source:'portal.just.ro',searchedNumber:number||null,searchedName:name||null,normalizedNumber:!!rawNumber&&rawNumber!==number};
 }
 
 const fields = ['case_number','court','client','opposing_party','subject','status','next_term','next_action','portal_url','notes'];
