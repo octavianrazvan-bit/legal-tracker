@@ -15,22 +15,49 @@ async function validSession(request, env) {
 }
 async function requireAuth(request, env) { return await validSession(request, env); }
 
+function xmlText(value) {
+ return (value||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\\d+);/g,(_,n)=>String.fromCodePoint(Number(n))).replace(/&#x([\\da-f]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16))).trim();
+}
+function tagValue(xml,name) {
+ const safe=name.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\$&');
+ const re=new RegExp('<(?:[\\w.-]+:)?'+safe+'(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w.-]+:)?'+safe+'\\s*>','i');
+ const m=xml.match(re); return m?xmlText(m[1].replace(/<[^>]*>/g,' ')).replace(/\\s+/g,' ').trim():'';
+}
+function tagBlocks(xml,name) {
+ const safe=name.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\$&');
+ const re=new RegExp('<(?:[\\w.-]+:)?'+safe+'(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w.-]+:)?'+safe+'\\s*>','gi');
+ return [...xml.matchAll(re)].map(m=>m[1]);
+}
+function normalizeCaseNumber(value) {
+ let s=String(value||'').trim().replace(/[\\s.]+/g,'');
+ s=s.replace(/[pP]/g,'/');
+ s=s.replace(/-+/g,'/');
+ return s;
+}
 async function nationalSearch(params) {
- const name=(params.get('numeParte')||'').trim(), number=(params.get('numarDosar')||'').trim();
+ const name=(params.get('numeParte')||'').trim(), rawNumber=(params.get('numarDosar')||'').trim();
+ const number=normalizeCaseNumber(rawNumber);
  if(!name&&!number) throw new Error('Introdu numele unei părți sau numărul dosarului.');
  const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
- // Ordinea elementelor și valorile nil urmează schema WSDL oficială.
  const soap='<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><soap:Body><CautareDosare xmlns="portalquery.just.ro"><numarDosar>'+esc(number)+'</numarDosar><obiectDosar></obiectDosar><numeParte>'+esc(name)+'</numeParte><institutie xsi:nil="true"/><dataStart xsi:nil="true"/><dataStop xsi:nil="true"/></CautareDosare></soap:Body></soap:Envelope>';
- const r=await fetch('http://portalquery.just.ro/query.asmx',{method:'POST',headers:{'content-type':'text/xml; charset=utf-8','SOAPAction':'"portalquery.just.ro/CautareDosare"','user-agent':'LegalTracker/1.0'},body:soap});
- const xml=await r.text();
+ const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),20000);
+ let r,xml;
+ try {
+  r=await fetch('http://portalquery.just.ro/query.asmx',{method:'POST',headers:{'content-type':'text/xml; charset=utf-8','SOAPAction':'"portalquery.just.ro/CautareDosare"','user-agent':'LegalTracker/1.0'},body:soap,signal:controller.signal});
+  xml=await r.text();
+ } catch(e) { throw new Error(e.name==='AbortError'?'Portalul instanțelor nu a răspuns în 20 de secunde. Încearcă din nou.':'Nu s-a putut conecta la serviciul portal.just.ro: '+e.message); }
+ finally { clearTimeout(timer); }
  if(!r.ok) throw new Error('Serviciul portal.just.ro a răspuns cu HTTP '+r.status+'.');
- const faultStart=xml.indexOf('<faultstring>');
- if(faultStart>=0){const faultEnd=xml.indexOf('</faultstring>',faultStart);throw new Error(xml.slice(faultStart+13,faultEnd>faultStart?faultEnd:undefined));}
- const dec=s=>(s||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
- const blocks=[...xml.matchAll(/<Dosar(?:\s[^>]*)?>([\s\S]*?)<\/Dosar>/gi)].map(x=>x[1]);
- const get=(s,n)=>{const m=s.match(new RegExp('<'+n+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+n+'>','i'));return dec(m?.[1]||'')};
- const results=blocks.map(x=>({number:get(x,'numar'),oldNumber:get(x,'numarVechi'),date:get(x,'data'),court:get(x,'institutie'),department:get(x,'departament'),category:get(x,'categorieCazNume')||get(x,'categorieCaz'),stage:get(x,'stadiuProcesualNume')||get(x,'stadiuProcesual'),subject:get(x,'obiect'),details:dec(x).slice(0,1800)})).filter(x=>x.number||x.details);
- return {results,count:results.length,limit:1000,source:'portal.just.ro'};
+ const fault=tagValue(xml,'faultstring')||tagValue(xml,'Reason');
+ if(fault) throw new Error('Portal.just.ro: '+fault);
+ const blocks=tagBlocks(xml,'Dosar');
+ const results=blocks.map(x=>{
+  const parties=tagBlocks(x,'DosarParte').map(p=>({name:tagValue(p,'nume'),role:tagValue(p,'calitateParte')})).filter(p=>p.name||p.role);
+  const hearings=tagBlocks(x,'DosarSedinta').map(h=>({date:tagValue(h,'data'),time:tagValue(h,'ora'),panel:tagValue(h,'complet'),solution:tagValue(h,'solutieSumar')||tagValue(h,'solutie'),document:tagValue(h,'documentSedinta')})).filter(h=>h.date||h.solution);
+  const appeals=tagBlocks(x,'DosarCaleAtac').map(a=>({date:tagValue(a,'dataDeclarare'),type:tagValue(a,'tipCaleAtac'),party:tagValue(a,'parteDeclaratoare'),solution:tagValue(a,'solutie') })).filter(a=>Object.values(a).some(Boolean));
+  return {number:tagValue(x,'numar'),oldNumber:tagValue(x,'numarVechi'),date:tagValue(x,'data'),court:tagValue(x,'institutie'),department:tagValue(x,'departament'),category:tagValue(x,'categorieCazNume')||tagValue(x,'categorieCaz'),stage:tagValue(x,'stadiuProcesualNume')||tagValue(x,'stadiuProcesual'),subject:tagValue(x,'obiect'),modified:tagValue(x,'dataModificare'),parties,hearings,appeals};
+ }).filter(x=>x.number||x.court);
+ return {results,count:results.length,limit:1000,source:'portal.just.ro',searchedNumber:number||null,searchedName:name||null,normalizedNumber:rawNumber&&rawNumber!==number};
 }
 
 const fields = ['case_number','court','client','opposing_party','subject','status','next_term','next_action','portal_url','notes'];
