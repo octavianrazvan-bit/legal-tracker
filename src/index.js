@@ -45,11 +45,11 @@ async function nationalSearch(params) {
  if(court && !INSTITUTIONS.includes(court)) throw new Error('Instanța selectată nu este disponibilă în nomenclatorul serviciului portal.just.ro.');
  if(!name&&!number) throw new Error('Introdu numele unei părți sau numărul dosarului.');
  const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
- const soap='<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><soap:Body><CautareDosare xmlns="portalquery.just.ro"><numarDosar>'+esc(number)+'</numarDosar><obiectDosar></obiectDosar><numeParte>'+esc(name)+'</numeParte><institutie'+(court?'>'+court+'</institutie>':' xsi:nil="true"/')+'<dataStart xsi:nil="true"/><dataStop xsi:nil="true"/></CautareDosare></soap:Body></soap:Envelope>';
+ const soap='<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><soap:Body><CautareDosare2 xmlns="portalquery.just.ro"><numarDosar>'+esc(number)+'</numarDosar><obiectDosar></obiectDosar><numeParte>'+esc(name)+'</numeParte><institutie'+(court?'>'+court+'</institutie>':' xsi:nil="true"/')+'<dataStart xsi:nil="true"/><dataStop xsi:nil="true"/></CautareDosare2></soap:Body></soap:Envelope>';
  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),20000);
  let r,xml;
  try {
-  r=await fetch('http://portalquery.just.ro/Query.asmx?op=CautareDosare',{method:'POST',headers:{'content-type':'text/xml; charset=utf-8','SOAPAction':'"portalquery.just.ro/CautareDosare"','accept':'text/xml','user-agent':'portjust'},body:soap,signal:controller.signal});
+  r=await fetch('http://portalquery.just.ro/query.asmx',{method:'POST',headers:{'content-type':'text/xml; charset=utf-8','SOAPAction':'"portalquery.just.ro/CautareDosare2"','accept':'text/xml','user-agent':'portjust'},body:soap,signal:controller.signal});
   xml=await r.text();
  } catch(e) { throw new Error(e.name==='AbortError'?'Portalul instanțelor nu a răspuns în 20 de secunde. Încearcă din nou.':'Nu s-a putut conecta la serviciul portal.just.ro: '+e.message); }
  finally { clearTimeout(timer); }
